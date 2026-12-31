@@ -1,0 +1,84 @@
+name: TrackerSimulator Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_tag:
+        description: 'Tag de destino (ex: v2026.12.31-1)'
+        required: true
+        type: string
+
+concurrency:
+  group: ec2-deploy-trackersim
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  rollback:
+    name: Rollback on AWS EC2 (self-hosted)
+    runs-on: [self-hosted, Linux, X64]
+
+    steps:
+      - name: Checkout da tag informada
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_tag }}
+
+      - name: Validar se a tag existe
+        run: |
+          set -euo pipefail
+          git rev-parse --verify "refs/tags/${{ inputs.target_tag }}" >/dev/null 2>&1 || {
+            echo "Erro: a tag '${{ inputs.target_tag }}' não foi encontrada."
+            exit 1
+          }
+
+      - name: Ensure .NET 11 SDK is available
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Restore solution
+        run: dotnet restore TrackerSimulator.slnx --disable-build-servers
+
+      - name: Publish Api, Web and Worker (portable, low-RAM mode)
+        run: |
+          dotnet publish src/TrackerSimulator.Api/TrackerSimulator.Api.csproj -c Release --no-self-contained --no-restore --disable-build-servers -m:1 -p:UseSharedCompilation=false -o ./publish/api
+          dotnet publish src/TrackerSimulator.Web/TrackerSimulator.Web.csproj -c Release --no-self-contained --no-restore --disable-build-servers -m:1 -p:UseSharedCompilation=false -o ./publish/web
+          dotnet publish src/TrackerSimulator.Worker/TrackerSimulator.Worker.csproj -c Release --no-self-contained --no-restore --disable-build-servers -m:1 -p:UseSharedCompilation=false -o ./publish/worker
+
+      - name: Rollback locally on EC2 and restart services
+        run: |
+          set -euo pipefail
+
+          sudo systemctl stop trackersim-api trackersim-web trackersim-worker || true
+
+          sudo mkdir -p /var/www/trackersim/api /var/www/trackersim/web /var/www/trackersim/worker
+
+          if command -v rsync >/dev/null 2>&1; then
+            sudo rsync -a --delete --exclude='appsettings.Local.json' ./publish/api/ /var/www/trackersim/api/
+            sudo rsync -a --delete --exclude='appsettings.Local.json' ./publish/web/ /var/www/trackersim/web/
+            sudo rsync -a --delete --exclude='appsettings.Local.json' ./publish/worker/ /var/www/trackersim/worker/
+          else
+            sudo find /var/www/trackersim/api -mindepth 1 ! -name 'appsettings.Local.json' -exec rm -rf {} +
+            sudo find /var/www/trackersim/web -mindepth 1 ! -name 'appsettings.Local.json' -exec rm -rf {} +
+            sudo find /var/www/trackersim/worker -mindepth 1 ! -name 'appsettings.Local.json' -exec rm -rf {} +
+            sudo cp -r ./publish/api/* /var/www/trackersim/api/
+            sudo cp -r ./publish/web/* /var/www/trackersim/web/
+            sudo cp -r ./publish/worker/* /var/www/trackersim/worker/
+          fi
+
+          sudo chown -R admin:admin /var/www/trackersim
+          rm -rf ./publish
+
+          sudo systemctl restart trackersim-api trackersim-web trackersim-worker
+
+          sleep 5
+          sudo systemctl is-active --quiet trackersim-api
+          sudo systemctl is-active --quiet trackersim-web
+          sudo systemctl is-active --quiet trackersim-worker
+
+          curl -fsS http://127.0.0.1:5200/api/telemetry > /dev/null
+          curl -fsS http://127.0.0.1:5201 > /dev/null

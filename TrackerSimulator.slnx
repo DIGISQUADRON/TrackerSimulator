@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Itens de Solução/">
+    <File Path=".github/workflows/deploy.yml" />
+  </Folder>
   <Project Path="src/TrackerSimulator.Api/TrackerSimulator.Api.csproj" />
   <Project Path="src/TrackerSimulator.Contracts/TrackerSimulator.Contracts.csproj" />
   <Project Path="src/TrackerSimulator.Web/TrackerSimulator.Web.csproj" />
