@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ec2-deploy-${{ github.ref }}
+  group: ec2-deploy-trackersim
   cancel-in-progress: false
 
 env:
@@ -43,6 +43,8 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: [self-hosted, Linux, X64]
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -95,3 +97,18 @@ jobs:
 
           curl -fsS http://127.0.0.1:5200/api/telemetry > /dev/null
           curl -fsS http://127.0.0.1:5201 > /dev/null
+
+      - name: Criar e enviar tag da versão estável
+        run: |
+          set -euo pipefail
+          TODAY="v$(date +'%Y.%m.%d')"
+          git fetch --tags --force
+          LAST_SEQ=$(git tag -l "${TODAY}-*" | sed "s/${TODAY}-//" | sort -n | tail -n 1 || true)
+          NEXT_SEQ=$(( ${LAST_SEQ:-0} + 1 ))
+          TAG_NAME="${TODAY}-${NEXT_SEQ}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "$TAG_NAME"
+          git push origin "$TAG_NAME"
+          echo "Tag publicada: $TAG_NAME"
