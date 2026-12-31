@@ -1,7 +1,7 @@
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace TrackerSimulator.Web.Endpoints;
+namespace TrackerSimulator.Api.Endpoints;
 
 /// <summary>
 /// Registers and maps all <see cref="IEndpoint"/> implementations in the specified assembly.

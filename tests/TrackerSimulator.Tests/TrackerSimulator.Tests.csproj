@@ -15,8 +15,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\TrackerSimulator.Api\TrackerSimulator.Api.csproj" />
     <ProjectReference Include="..\..\src\TrackerSimulator.Contracts\TrackerSimulator.Contracts.csproj" />
-    <ProjectReference Include="..\..\src\TrackerSimulator.Web\TrackerSimulator.Web.csproj" />
     <ProjectReference Include="..\..\src\TrackerSimulator.Worker\TrackerSimulator.Worker.csproj" />
   </ItemGroup>
 

@@ -3,6 +3,7 @@ window.telemetryMap = (() => {
     let connection = null;
     let fittedInitialBounds = false;
     let trailsVisible = true;
+    let apiBaseUrl = "";
     const markers = new Map();
     const trails = new Map();
     const originMarkers = new Map();
@@ -186,7 +187,7 @@ window.telemetryMap = (() => {
 
     async function loadInitialSnapshot() {
         try {
-            const response = await fetch("/api/telemetry");
+            const response = await fetch(`${apiBaseUrl}/api/telemetry`);
             if (!response.ok) return;
             const snapshot = await response.json();
             snapshot.forEach(upsertDevice);
@@ -205,7 +206,7 @@ window.telemetryMap = (() => {
         if (connection) return;
 
         connection = new signalR.HubConnectionBuilder()
-            .withUrl("/hubs/telemetry")
+            .withUrl(`${apiBaseUrl}/api/hubs/telemetry`)
             .withAutomaticReconnect()
             .build();
 
@@ -218,6 +219,10 @@ window.telemetryMap = (() => {
             }
         });
 
+        connection.on("TrailsCleared", () => {
+            clearTrails();
+        });
+
         try {
             await connection.start();
         } catch (err) {
@@ -225,9 +230,10 @@ window.telemetryMap = (() => {
         }
     }
 
-    async function init(elementId) {
+    async function init(elementId, configuredApiBaseUrl = "") {
         if (map) return;
 
+        apiBaseUrl = (configuredApiBaseUrl || "").replace(/\/+$/, "");
         map = L.map(elementId).setView([-23.55052, -46.633308], 13);
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
             attribution: "&copy; OpenStreetMap contributors",

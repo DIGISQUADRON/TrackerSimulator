@@ -1,7 +1,10 @@
 @page "/"
 @rendermode InteractiveServer
-@implements IDisposable
-@inject ITelemetryStore TelemetryStore
+@implements IAsyncDisposable
+@using Microsoft.AspNetCore.SignalR.Client
+@using Microsoft.Extensions.Options
+@inject TelemetryApiClient ApiClient
+@inject IOptions<ApiClientOptions> ApiOptions
 @inject IJSRuntime JS
 
 <PageTitle>TrackerSimulator - Tempo Real</PageTitle>
@@ -19,11 +22,11 @@
         <div class="kpis">
             <div class="kpi-card">
                 <span class="kpi-label">Dispositivos</span>
-                <strong class="kpi-value">@_devices.Count</strong>
+                <strong class="kpi-value">@OrderedDevices.Count</strong>
             </div>
             <div class="kpi-card">
                 <span class="kpi-label">Em movimento</span>
-                <strong class="kpi-value">@_devices.Count(d => d.Latest.IgnitionOn && d.Latest.SpeedKmh > 0)</strong>
+                <strong class="kpi-value">@OrderedDevices.Count(d => d.Latest.IgnitionOn && d.Latest.SpeedKmh > 0)</strong>
             </div>
             <div class="kpi-card">
                 <span class="kpi-label">Velocidade média</span>
@@ -59,7 +62,7 @@
                     </div>
                 </div>
 
-                @if (_devices.Count == 0)
+                @if (OrderedDevices.Count == 0)
                 {
                     <div class="empty-state">
                         <p>Aguardando pacotes em <code>POST /api/telemetry</code>...</p>
@@ -69,7 +72,7 @@
                 else
                 {
                     <div class="device-list">
-                        @foreach (var device in _devices)
+                        @foreach (var device in OrderedDevices)
                         {
                             var t = device.Latest;
                             var statusClass = !t.IgnitionOn ? "off" : (t.SpeedKmh > 0 ? "moving" : "idle");
@@ -101,23 +104,70 @@
 </div>
 
 @code {
-    private IReadOnlyList<DeviceTelemetryState> _devices = [];
+    private readonly Dictionary<string, DeviceTelemetryState> _devicesById = new(StringComparer.OrdinalIgnoreCase);
+    private HubConnection? _hubConnection;
     private string? _selectedDeviceId;
     private bool _mapInitialized;
     private bool _trailsVisible = true;
 
+    private IReadOnlyList<DeviceTelemetryState> OrderedDevices =>
+        _devicesById.Values
+            .OrderBy(d => d.Latest.DeviceId, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
     private double AverageSpeed =>
-        _devices.Count == 0 ? 0 : _devices.Average(d => d.Latest.SpeedKmh);
+        _devicesById.Count == 0 ? 0 : _devicesById.Values.Average(d => d.Latest.SpeedKmh);
 
     private DeviceTelemetryState? SelectedDevice =>
         string.IsNullOrEmpty(_selectedDeviceId)
             ? null
-            : _devices.FirstOrDefault(d => string.Equals(d.Latest.DeviceId, _selectedDeviceId, StringComparison.OrdinalIgnoreCase));
+            : _devicesById.GetValueOrDefault(_selectedDeviceId);
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        _devices = TelemetryStore.GetSnapshot();
-        TelemetryStore.TelemetryUpdated += HandleTelemetryUpdated;
+        var snapshot = await ApiClient.GetSnapshotAsync();
+        foreach (var item in snapshot)
+        {
+            _devicesById[item.Latest.DeviceId] = item;
+        }
+
+        var hubUrl = $"{ApiOptions.Value.InternalBaseUrl.TrimEnd('/')}/api/hubs/telemetry";
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(hubUrl)
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hubConnection.On<DeviceTelemetryState>("TelemetryUpdated", state =>
+        {
+            _ = InvokeAsync(() =>
+            {
+                _devicesById[state.Latest.DeviceId] = state;
+                StateHasChanged();
+            });
+        });
+
+        _hubConnection.On("TrailsCleared", () =>
+        {
+            _ = InvokeAsync(async () =>
+            {
+                var refreshed = await ApiClient.GetSnapshotAsync();
+                _devicesById.Clear();
+                foreach (var item in refreshed)
+                {
+                    _devicesById[item.Latest.DeviceId] = item;
+                }
+                StateHasChanged();
+            });
+        });
+
+        try
+        {
+            await _hubConnection.StartAsync();
+        }
+        catch
+        {
+            // Automatic reconnect handles transient startup ordering between Api and Web.
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -127,21 +177,12 @@
             _mapInitialized = true;
             try
             {
-                await JS.InvokeVoidAsync("telemetryMap.init", "tracker-map");
+                await JS.InvokeVoidAsync("telemetryMap.init", "tracker-map", ApiOptions.Value.PublicBaseUrl);
             }
             catch (JSDisconnectedException)
             {
             }
         }
-    }
-
-    private void HandleTelemetryUpdated(DeviceTelemetryState state)
-    {
-        _ = InvokeAsync(() =>
-        {
-            _devices = TelemetryStore.GetSnapshot();
-            StateHasChanged();
-        });
     }
 
     private void ClearSelection()
@@ -175,8 +216,7 @@
 
     private async Task ClearTrailsAsync()
     {
-        TelemetryStore.ClearTrails();
-        _devices = TelemetryStore.GetSnapshot();
+        await ApiClient.ClearTrailsAsync();
         try
         {
             await JS.InvokeVoidAsync("telemetryMap.clearTrails");
@@ -186,8 +226,11 @@
         }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        TelemetryStore.TelemetryUpdated -= HandleTelemetryUpdated;
+        if (_hubConnection is not null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
     }
 }

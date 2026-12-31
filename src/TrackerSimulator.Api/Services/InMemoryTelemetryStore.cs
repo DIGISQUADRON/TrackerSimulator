@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using TrackerSimulator.Contracts;
 
-namespace TrackerSimulator.Web.Services;
+namespace TrackerSimulator.Api.Services;
 
 /// <summary>
 /// Thread-safe in-memory store keeping the latest state and route trail for each tracker.

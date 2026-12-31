@@ -1,10 +1,10 @@
 using System.Diagnostics.Metrics;
 using Microsoft.AspNetCore.SignalR;
+using TrackerSimulator.Api.Hubs;
+using TrackerSimulator.Api.Services;
 using TrackerSimulator.Contracts;
-using TrackerSimulator.Web.Hubs;
-using TrackerSimulator.Web.Services;
 
-namespace TrackerSimulator.Web.Endpoints;
+namespace TrackerSimulator.Api.Endpoints;
 
 /// <summary>
 /// Maps Minimal API endpoints for telemetry ingestion, snapshot retrieval, and trail management.
@@ -20,7 +20,7 @@ public sealed class TelemetryEndpoints : IEndpoint
 
         group.MapPost("", IngestTelemetryAsync);
         group.MapGet("", GetTelemetrySnapshot);
-        group.MapDelete("trails", ClearTelemetryTrails);
+        group.MapDelete("trails", ClearTelemetryTrailsAsync);
     }
 
     private static async Task<IResult> IngestTelemetryAsync(
@@ -56,9 +56,13 @@ public sealed class TelemetryEndpoints : IEndpoint
     private static IResult GetTelemetrySnapshot(ITelemetryStore store) =>
         Results.Ok(store.GetSnapshot());
 
-    private static IResult ClearTelemetryTrails(ITelemetryStore store)
+    private static async Task<IResult> ClearTelemetryTrailsAsync(
+        ITelemetryStore store,
+        IHubContext<TelemetryHub> hubContext,
+        CancellationToken cancellationToken)
     {
         store.ClearTrails();
+        await hubContext.Clients.All.SendAsync(TelemetryHub.TrailsClearedMethod, cancellationToken);
         return Results.NoContent();
     }
 }

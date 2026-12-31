@@ -1,4 +1,4 @@
-namespace TrackerSimulator.Web.Endpoints;
+namespace TrackerSimulator.Api.Endpoints;
 
 /// <summary>
 /// Defines a modular Minimal API endpoint group discovered and mapped automatically at startup.
