@@ -98,7 +98,7 @@ jobs:
           curl -fsS http://127.0.0.1:5200/api/telemetry > /dev/null
           curl -fsS http://127.0.0.1:5201 > /dev/null
 
-      - name: Criar e enviar tag da versão estável
+      - name: Create and send stable version tag
         run: |
           set -euo pipefail
           TODAY="v$(date +'%Y.%m.%d')"
