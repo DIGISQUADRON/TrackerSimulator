@@ -1,8 +1,5 @@
 <Solution>
-  <Folder Name="/Itens de Solução/">
-    <File Path="docs/devto-article.md" />
-    <File Path="README.md" />
-  </Folder>
+  <Project Path="src/TrackerSimulator.Api/TrackerSimulator.Api.csproj" />
   <Project Path="src/TrackerSimulator.Contracts/TrackerSimulator.Contracts.csproj" />
   <Project Path="src/TrackerSimulator.Web/TrackerSimulator.Web.csproj" />
   <Project Path="src/TrackerSimulator.Worker/TrackerSimulator.Worker.csproj" />

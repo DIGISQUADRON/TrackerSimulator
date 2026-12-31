@@ -1,15 +1,16 @@
+using Microsoft.Extensions.Options;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
 using TrackerSimulator.Contracts;
-using TrackerSimulator.Web.Endpoints;
+using TrackerSimulator.Web.Options;
 using TrackerSimulator.Web.Services;
 
 namespace TrackerSimulator.Web;
 
 /// <summary>
-/// Registers presentation, real-time, storage, and observability services for the web host.
+/// Registers Blazor presentation, API client, and observability services for the web host.
 /// </summary>
 public static class DependencyInjection
 {
@@ -34,12 +35,18 @@ public static class DependencyInjection
                 .AddConsoleExporter());
 
         services
+            .AddOptions<ApiClientOptions>()
+            .BindConfiguration(ApiClientOptions.SectionName);
+
+        services.AddHttpClient<TelemetryApiClient>((sp, client) =>
+        {
+            var apiOptions = sp.GetRequiredService<IOptions<ApiClientOptions>>().Value;
+            client.BaseAddress = new Uri(apiOptions.InternalBaseUrl.TrimEnd('/'));
+        });
+
+        services
             .AddRazorComponents()
             .AddInteractiveServerComponents();
-
-        services.AddSignalR();
-        services.AddSingleton<ITelemetryStore, InMemoryTelemetryStore>();
-        services.AddEndpoints(typeof(DependencyInjection).Assembly);
 
         return services;
     }

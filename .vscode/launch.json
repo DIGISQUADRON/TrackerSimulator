@@ -2,7 +2,21 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Debug Web (Backend + Blazor)",
+      "name": "Debug Api (Backend + SignalR)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build",
+      "program": "${workspaceFolder}/src/TrackerSimulator.Api/bin/Debug/net11.0/TrackerSimulator.Api.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/src/TrackerSimulator.Api",
+      "stopAtEntry": false,
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5200"
+      }
+    },
+    {
+      "name": "Debug Web (Blazor)",
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "build",
@@ -12,7 +26,7 @@
       "stopAtEntry": false,
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "ASPNETCORE_URLS": "http://localhost:5100"
+        "ASPNETCORE_URLS": "http://localhost:5201"
       }
     },
     {
@@ -31,9 +45,10 @@
   ],
   "compounds": [
     {
-      "name": "Debug Web + Worker",
+      "name": "Debug Api + Web + Worker",
       "configurations": [
-        "Debug Web (Backend + Blazor)",
+        "Debug Api (Backend + SignalR)",
+        "Debug Web (Blazor)",
         "Debug Worker (Simulador)"
       ],
       "stopAll": true
